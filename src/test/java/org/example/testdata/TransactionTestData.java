@@ -33,7 +33,7 @@ public class TransactionTestData {
         );
     }
 
-    public static TransferRequest invalidTransferRequest() {
+    public static TransferRequest bigTransferRequest() {
         return new TransferRequest(
                 null,
                 "anna@gmail.com",

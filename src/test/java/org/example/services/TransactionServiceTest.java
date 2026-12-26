@@ -9,6 +9,7 @@ import org.example.entities.AuditLogs;
 import org.example.entities.FinancialLedger;
 import org.example.entities.Transaction;
 import org.example.enums.AttemptResult;
+import org.example.enums.FailureReason;
 import org.example.enums.TransactionStatus;
 import org.example.enums.TransactionType;
 import org.example.exceptions.InsufficientBalanceException;
@@ -347,6 +348,57 @@ class TransactionServiceTest {
         assertEquals(request.recipientEmail(), log.getRecipientAccount());
         assertEquals(request.amount(), tx.getAmount());
         assertEquals(request.amount(), log.getAmount());
+
+        verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
+    void transfer_ShouldThrow_InsufficientBalanceException() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        TransferRequest request = TransactionTestData.bigTransferRequest(); // amount = 100000000
+        Account sender = AccountTestData.activePersonAccount(); // 11111111L
+        Account recipient = AccountTestData.activePersonAccount2(); // 2222222L
+        BigDecimal senderInitialBalance = sender.getBalance();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+        when(accountRep.findByEmailOrPhoneForUpdate(request.recipientEmail()))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        assertThrows(InsufficientBalanceException.class, () ->
+                txService.transfer(senderAccNumber, request));
+
+        // 3. Assert
+
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(tx);
+        assertNotNull(log);
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(TransactionStatus.FAILED, tx.getStatus());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(FailureReason.INSUFFICIENT_BALANCE, log.getFailureReason());
+
+        assertEquals(request.amount(), tx.getAmount());
+        assertEquals(request.amount(), log.getAmount());
+
+        assertEquals(senderAccNumber, tx.getSender().getAccountNumber());
+        assertEquals(recipient.getAccountNumber(), tx.getRecipient().getAccountNumber());
+
+        assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
+        assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
 
         verifyNoInteractions(ledgerRep);
     }
