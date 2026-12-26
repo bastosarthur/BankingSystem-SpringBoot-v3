@@ -294,6 +294,22 @@ class TransactionServiceTest {
     }
 
     @Test
+    void transfer_ShouldThrow_ResourceNotFoundException_SenderNotFound() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        TransferRequest request = TransactionTestData.validTransferRequest();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.empty());
+
+        // 2. Act 3. Assert
+        assertThrows(ResourceNotFoundException.class, () ->
+                txService.transfer(senderAccNumber, request));
+
+        verifyNoInteractions(transactionRep, ledgerRep);
+    }
+
+    @Test
     void newCardPayment() {
     }
 }
