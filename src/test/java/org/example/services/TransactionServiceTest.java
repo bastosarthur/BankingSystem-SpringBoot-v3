@@ -13,6 +13,7 @@ import org.example.enums.TransactionStatus;
 import org.example.enums.TransactionType;
 import org.example.exceptions.InsufficientBalanceException;
 import org.example.exceptions.InvalidAccountStatusException;
+import org.example.exceptions.RecipientNotFoundException;
 import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
@@ -307,6 +308,47 @@ class TransactionServiceTest {
                 txService.transfer(senderAccNumber, request));
 
         verifyNoInteractions(transactionRep, ledgerRep);
+    }
+
+    @Test
+    void transfer_ShouldThrow_RecipientNotFoundException() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        Account sender = AccountTestData.activePersonAccount(); // 11111111L
+        BigDecimal senderInitialBalance = sender.getBalance();
+        TransferRequest request = TransactionTestData.validTransferRequest();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByEmailOrPhoneForUpdate(request.recipientEmail()))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(RecipientNotFoundException.class, () ->
+                txService.transfer(senderAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(tx);
+        assertNotNull(log);
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(TransactionStatus.FAILED, tx.getStatus());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(senderAccNumber, tx.getSender().getAccountNumber());
+        assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
+        assertEquals(request.recipientEmail(), log.getRecipientAccount());
+        assertEquals(request.amount(), tx.getAmount());
+        assertEquals(request.amount(), log.getAmount());
+
+        verifyNoInteractions(ledgerRep);
     }
 
     @Test
