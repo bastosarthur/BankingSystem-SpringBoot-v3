@@ -1,12 +1,14 @@
 package org.example.services;
 
 import org.example.dto.requests.DepositRequest;
+import org.example.dto.requests.TransferRequest;
 import org.example.dto.requests.WithdrawRequest;
 import org.example.dto.responses.TransactionResponse;
 import org.example.entities.Account;
 import org.example.entities.AuditLogs;
 import org.example.entities.FinancialLedger;
 import org.example.entities.Transaction;
+import org.example.enums.AttemptResult;
 import org.example.enums.TransactionStatus;
 import org.example.enums.TransactionType;
 import org.example.exceptions.InsufficientBalanceException;
@@ -14,6 +16,7 @@ import org.example.exceptions.InvalidAccountStatusException;
 import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
+import org.example.testdata.TransactionTestData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -51,7 +54,7 @@ class TransactionServiceTest {
     @Test
     void deposit() {
         // 1. Arrange
-        DepositRequest request = AccountTestData.validDepRequest(); // Amount 1000
+        DepositRequest request = TransactionTestData.validDepRequest(); // Amount 1000
 
         Long accountNumber = AccountTestData.correctAccNumber;
         Account account = AccountTestData.activePersonAccount();
@@ -100,7 +103,7 @@ class TransactionServiceTest {
     @Test
     void deposit_ShouldThrow_ResourceNotFoundException() {
         // 1. Arrange
-        DepositRequest request = AccountTestData.validDepRequest();
+        DepositRequest request = TransactionTestData.validDepRequest();
         Long invalidAccNumber = AccountTestData.wrongAccNumber;
 
         when(accountRep.findByIdForUpdate(invalidAccNumber)).thenReturn(Optional.empty());
@@ -115,7 +118,7 @@ class TransactionServiceTest {
     @Test
     void deposit_ShouldThrow_InvalidAccountStatusException_WhenAccountIsFrozen() {
         // 1. Arrange
-        DepositRequest request = AccountTestData.validDepRequest();
+        DepositRequest request = TransactionTestData.validDepRequest();
         Long accountNumber = AccountTestData.correctAccNumber;
         Account account = AccountTestData.frozenPersonAccount(); // FROZEN ACCOUNT
         BigDecimal initialBalance = account.getBalance();
@@ -135,7 +138,7 @@ class TransactionServiceTest {
     @Test
     void withdraw() {
         // 1. Arrange
-        WithdrawRequest request = AccountTestData.validWithdrawRequest(); // 1000 withdraw attempt
+        WithdrawRequest request = TransactionTestData.validWithdrawRequest(); // 1000 withdraw attempt
         Long accountNumber = AccountTestData.correctAccNumber;
         Account account = AccountTestData.activePersonAccount(); // 12.000 balance
         BigDecimal initialBalance = account.getBalance();
@@ -184,7 +187,7 @@ class TransactionServiceTest {
     @Test
     void withdraw_ShouldThrow_InsufficientBalanceException() {
         // 1. Arrange
-        WithdrawRequest request = AccountTestData.highWithdrawRequest(); // 1000000000 withdraw attempt
+        WithdrawRequest request = TransactionTestData.highWithdrawRequest(); // 1000000000 withdraw attempt
         Long accountNumber = AccountTestData.correctAccNumber;
         Account account = AccountTestData.activePersonAccount(); // 12.000 balance
         BigDecimal initialBalance = account.getBalance();
@@ -204,7 +207,7 @@ class TransactionServiceTest {
     @Test
     void withdraw_ShouldThrow_ResourceNotFoundException() {
         // 1. Assert
-        WithdrawRequest request = AccountTestData.validWithdrawRequest();
+        WithdrawRequest request = TransactionTestData.validWithdrawRequest();
         Long invalidAccNumber = AccountTestData.wrongAccNumber;
 
         when(accountRep.findByIdForUpdate(invalidAccNumber)).thenReturn(Optional.empty());
@@ -219,9 +222,10 @@ class TransactionServiceTest {
     @Test
     void withdraw_ShouldThrow_InvalidAccountStatusException_WhenFrozenAccount() {
         // 1. Arrange
-        WithdrawRequest request = AccountTestData.validWithdrawRequest();
+        WithdrawRequest request = TransactionTestData.validWithdrawRequest();
         Long accountNumber = AccountTestData.correctAccNumber;
         Account account = AccountTestData.frozenPersonAccount();
+        BigDecimal initialBalance = account.getBalance();
 
         when(accountRep.findByIdForUpdate(accountNumber))
                 .thenReturn(Optional.of(account));
@@ -229,6 +233,7 @@ class TransactionServiceTest {
         // 2. Act 3. Assert
         assertThrows(InvalidAccountStatusException.class, () ->
                 txService.withdraw(accountNumber, request));
+        assertEquals(initialBalance, account.getBalance());
 
         verify(accountRep, times(1)).findByIdForUpdate(accountNumber);
         verifyNoInteractions(transactionRep, ledgerRep);
@@ -238,6 +243,54 @@ class TransactionServiceTest {
 
     @Test
     void transfer() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        TransferRequest request = TransactionTestData.validTransferRequest();
+        Account sender = AccountTestData.activePersonAccount(); // 11111111L
+        Account recipient = AccountTestData.activePersonAccount2(); // 2222222L
+        BigDecimal senderInitialBalance = sender.getBalance();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByEmailOrPhoneForUpdate(request.recipientEmail()))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        TransactionResponse response = txService.transfer(senderAccNumber, request);
+
+        // 3. Assert
+
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<FinancialLedger> ledgerCaptor = ArgumentCaptor.forClass(FinancialLedger.class);
+        verify(ledgerRep, times(1)).save(ledgerCaptor.capture());
+        FinancialLedger ledger = ledgerCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(response);
+        assertEquals(senderInitialBalance.subtract(request.amount()), sender.getBalance());
+        assertEquals(recipientInitialBalance.add(request.amount()), recipient.getBalance());
+        assertEquals(request.amount(), tx.getAmount());
+        assertEquals(senderAccNumber, tx.getSender().getAccountNumber());
+        assertEquals(recipient.getAccountNumber(), tx.getRecipient().getAccountNumber());
+        assertEquals(tx.getAmount(), ledger.getAmount());
+        assertEquals(tx.getAmount(), log.getAmount());
+        assertEquals(TransactionType.TRANSFER, tx.getType());
+        assertEquals(TransactionType.TRANSFER, ledger.getType());
+        assertEquals(TransactionType.TRANSFER, log.getType());
+        assertEquals(TransactionStatus.APPROVED, tx.getStatus());
+        assertEquals(AttemptResult.SUCCESS, log.getAttemptResult());
+        assertEquals(senderAccNumber, ledger.getSender().getAccountNumber());
+        assertEquals(recipient.getAccountNumber(), ledger.getRecipient().getAccountNumber());
+        assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
+        assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
     }
 
     @Test

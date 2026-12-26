@@ -1,9 +1,6 @@
 package org.example.testdata;
 
-import org.example.dto.requests.CreateAccountRequest;
-import org.example.dto.requests.DepositRequest;
-import org.example.dto.requests.LoginRequest;
-import org.example.dto.requests.WithdrawRequest;
+import org.example.dto.requests.*;
 import org.example.entities.Account;
 import org.example.entities.AccountCredentials;
 import org.example.enums.AccountStatus;
@@ -14,7 +11,9 @@ import java.math.BigDecimal;
 
 public class AccountTestData {
 
-    public static Long correctAccNumber = 12345678L;
+    public static Long correctAccNumber = 11111111L;
+    public static Long correctAccNumber2 = 22222222L;
+
     public static Long wrongAccNumber = 12345610L;
 
     public static LoginRequest validLoginRequest() {
@@ -56,8 +55,23 @@ public class AccountTestData {
                 "81981818181",
                 "121212122121212"
         );
-        account.setAccountNumber(12345678L);
-        account.setBalance(BigDecimal.valueOf(12000.00));
+        account.setAccountNumber(11111111L);
+        account.setBalance(BigDecimal.valueOf(10000.00));
+        return account;
+    }
+
+    public static Account activePersonAccount2() {
+        Account account = new Account(
+                AccountType.PERSON,
+                AccountStatus.ACTIVE,
+                "12345678919",
+                "Neymar Junior",
+                "neymar@gmail.com",
+                "81981818182",
+                "121212122121213"
+        );
+        account.setAccountNumber(22222222L);
+        account.setBalance(BigDecimal.valueOf(5000.00));
         return account;
     }
 
@@ -80,20 +94,5 @@ public class AccountTestData {
         return new AccountCredentials(
                 12345678L,
                 BCrypt.hashpw("Messi123*", BCrypt.gensalt()));
-    }
-
-    public static DepositRequest validDepRequest() {
-        return new DepositRequest(
-                BigDecimal.valueOf(1000));
-    }
-
-    public static WithdrawRequest validWithdrawRequest() {
-        return new WithdrawRequest(
-                BigDecimal.valueOf(1000));
-    }
-
-    public static WithdrawRequest highWithdrawRequest() {
-        return new WithdrawRequest(
-                BigDecimal.valueOf(10000000));
     }
 }
