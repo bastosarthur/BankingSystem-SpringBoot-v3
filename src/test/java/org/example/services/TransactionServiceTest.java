@@ -596,6 +596,49 @@ class TransactionServiceTest {
 
         assertEquals(TransactionType.CARD_PAYMENT, log.getType());
         assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(FailureReason.SENDER_ACCOUNT_NOT_FOUND, log.getFailureReason());
+
+        verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
+    void newCardPayment_ShouldThrow_UnauthorizedCardPaymentException_WhenFrozenAccount() {
+        // 1. Arrange
+        Long recipientAccNumber = 12345678L;
+        CardPayment request = TransactionTestData.validCardPayment();
+        Account recipient = AccountTestData.frozenPersonAccount();
+        Account sender = AccountTestData.activePersonAccount2();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(accountRep.findByCardNumberForUpdate(request.cardNumber()))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByIdForUpdate(recipientAccNumber))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        assertThrows(UnauthorizedCardPaymentException.class, () ->
+                txService.newCardPayment(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+        assertEquals(senderInitialBalance, sender.getBalance());
+
+        assertEquals(sender.getAccountNumber(), Long.valueOf(log.getSenderAccount()));
+        assertEquals(recipientAccNumber, recipient.getAccountNumber());
+        assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(request.amount(), log.getAmount());
+
+        assertEquals(TransactionType.CARD_PAYMENT, log.getType());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(FailureReason.ACCOUNT_FROZEN, log.getFailureReason());
 
         verifyNoInteractions(ledgerRep);
     }
