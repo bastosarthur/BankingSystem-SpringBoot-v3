@@ -1,5 +1,6 @@
 package org.example.services;
 
+import org.example.dto.requests.CardPayment;
 import org.example.dto.requests.DepositRequest;
 import org.example.dto.requests.TransferRequest;
 import org.example.dto.requests.WithdrawRequest;
@@ -479,5 +480,55 @@ class TransactionServiceTest {
 
     @Test
     void newCardPayment() {
+        // 1. Arrange
+        Long recipientAccNumber = 11111111L;
+        CardPayment request = TransactionTestData.validCardPayment();
+        Account recipient = AccountTestData.activePersonAccount();
+        Account sender = AccountTestData.activePersonAccount2();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(accountRep.findByCardNumberForUpdate(request.cardNumber()))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByIdForUpdate(recipientAccNumber))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        TransactionResponse response = txService.newCardPayment(recipientAccNumber, request);
+
+        // 3. Assert
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        ArgumentCaptor<FinancialLedger> ledgerCaptor = ArgumentCaptor.forClass(FinancialLedger.class);
+        verify(ledgerRep, times(1)).save(ledgerCaptor.capture());
+        FinancialLedger ledger = ledgerCaptor.getValue();
+
+        assertNotNull(tx);
+        assertNotNull(log);
+        assertNotNull(ledger);
+
+        assertEquals(senderInitialBalance.subtract(request.amount()), sender.getBalance());
+        assertEquals(recipientInitialBalance.add(request.amount()), recipient.getBalance());
+
+        assertEquals(TransactionStatus.APPROVED, tx.getStatus());
+        assertEquals(AttemptResult.SUCCESS, log.getAttemptResult());
+
+        assertEquals(TransactionType.CARD_PAYMENT, tx.getType());
+        assertEquals(TransactionType.CARD_PAYMENT, log.getType());
+        assertEquals(TransactionType.CARD_PAYMENT, ledger.getType());
+
+        assertEquals(request.externalReference(), tx.getExternalReference());
+        assertEquals(request.externalReference(), log.getExternalReference());
+
+        assertEquals(request.amount(), tx.getAmount());
+        assertEquals(request.amount(), log.getAmount());
+        assertEquals(request.amount(), ledger.getAmount());
     }
 }

@@ -1,10 +1,12 @@
 package org.example.testdata;
 
+import org.example.dto.requests.CardPayment;
 import org.example.dto.requests.DepositRequest;
 import org.example.dto.requests.TransferRequest;
 import org.example.dto.requests.WithdrawRequest;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 public class TransactionTestData {
 
@@ -59,6 +61,14 @@ public class TransactionTestData {
                 "neymar@gmail.com",
                 null,
                 null,
+                BigDecimal.valueOf(1000)
+        );
+    }
+
+    public static CardPayment validCardPayment() {
+        return new CardPayment(
+                UUID.randomUUID(),
+                "2222222222222222",
                 BigDecimal.valueOf(1000)
         );
     }
