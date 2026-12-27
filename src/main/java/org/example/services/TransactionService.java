@@ -170,10 +170,7 @@ public class TransactionService {
         return new TransactionResponse(transaction);
     }
 
-    @Transactional(noRollbackFor = {
-            UnauthorizedCardPaymentException.class,
-            ResourceAlreadyRegisteredException.class,
-            InvalidAccountStatusException.class})
+    @Transactional(noRollbackFor = UnauthorizedCardPaymentException.class)
     public TransactionResponse newCardPayment(Long recipientAccount, CardPayment request) {
 
         if (transactionRep.existsByExternalReference(request.externalReference())) {

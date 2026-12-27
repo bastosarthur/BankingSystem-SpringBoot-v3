@@ -543,7 +543,7 @@ class TransactionServiceTest {
                 .thenReturn(true); // ExternalReference already exists in the database
 
         // 2. Act
-        assertThrows(ResourceAlreadyRegisteredException.class, () ->
+        assertThrows(UnauthorizedCardPaymentException.class, () ->
                 txService.newCardPayment(recipientAccNumber, request));
 
         // 3. Assert
@@ -564,6 +564,40 @@ class TransactionServiceTest {
         assertEquals(request.externalReference(), log.getExternalReference());
 
         verifyNoInteractions(accountRep, ledgerRep);
+    }
+
+    @Test
+    void newCardPayment_ShouldThrow_UnauthorizedCardPaymentException_WhenInvalidCardNumber() {
+        // 1. Arrange
+        Long recipientAccNumber = 11111111L;
+        CardPayment request = TransactionTestData.validCardPayment();
+        Account recipient = AccountTestData.activePersonAccount();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(accountRep.findByCardNumberForUpdate(request.cardNumber()))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(UnauthorizedCardPaymentException.class, () ->
+                txService.newCardPayment(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(request.cardNumber(), log.getSenderAccount());
+        assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(request.amount(), log.getAmount());
+
+        assertEquals(TransactionType.CARD_PAYMENT, log.getType());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        verifyNoInteractions(ledgerRep);
     }
 
 }
