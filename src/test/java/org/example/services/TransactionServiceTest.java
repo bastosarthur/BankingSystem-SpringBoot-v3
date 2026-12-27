@@ -19,6 +19,7 @@ import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.TransactionTestData;
+import org.example.utility.RecipientIdentifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +50,9 @@ class TransactionServiceTest {
 
     @Mock
     private LedgerRepository ledgerRep;
+
+    @Mock
+    private RecipientIdentifier identifier;
 
     @InjectMocks
     private TransactionService txService;
@@ -293,6 +297,28 @@ class TransactionServiceTest {
         assertEquals(recipient.getAccountNumber(), ledger.getRecipient().getAccountNumber());
         assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
         assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
+    }
+
+    @Test
+    void transfer_ShouldThrow_IllegalArgumentException_WhenRecipientDataIsEmpty() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        TransferRequest request = TransactionTestData.emptyTransferRequest();
+        Account sender = AccountTestData.activePersonAccount(); // 11111111L
+        Account recipient = AccountTestData.activePersonAccount2(); // 2222222L
+        BigDecimal senderInitialBalance = sender.getBalance();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        // 2. Act 3. Assert
+        assertThrows(IllegalArgumentException.class, () ->
+                txService.transfer(senderAccNumber, request));
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+        verifyNoInteractions(ledgerRep, transactionRep, logRepository);
     }
 
     @Test

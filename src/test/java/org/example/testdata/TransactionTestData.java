@@ -42,4 +42,14 @@ public class TransactionTestData {
                 BigDecimal.valueOf(100000000)
         );
     }
+
+    public static TransferRequest emptyTransferRequest() {
+        return new TransferRequest(
+                null,
+                null,
+                null,
+                null,
+                BigDecimal.valueOf(1000)
+        );
+    }
 }
