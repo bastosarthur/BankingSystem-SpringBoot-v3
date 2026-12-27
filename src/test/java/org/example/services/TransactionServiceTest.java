@@ -312,10 +312,11 @@ class TransactionServiceTest {
         when(accountRep.findByIdForUpdate(senderAccNumber))
                 .thenReturn(Optional.of(sender));
 
-        // 2. Act 3. Assert
+        // 2. Act
         assertThrows(IllegalArgumentException.class, () ->
                 txService.transfer(senderAccNumber, request));
 
+        // 3. Assert
         assertEquals(senderInitialBalance, sender.getBalance());
         assertEquals(recipientInitialBalance, recipient.getBalance());
         verifyNoInteractions(ledgerRep, transactionRep, logRepository);
