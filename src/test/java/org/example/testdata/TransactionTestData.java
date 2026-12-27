@@ -52,4 +52,14 @@ public class TransactionTestData {
                 BigDecimal.valueOf(1000)
         );
     }
+
+    public static TransferRequest moreThan1RecipientDataTransferRequest() {
+        return new TransferRequest(
+                null,
+                "neymar@gmail.com",
+                null,
+                null,
+                BigDecimal.valueOf(1000)
+        );
+    }
 }

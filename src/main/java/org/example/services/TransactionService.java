@@ -113,8 +113,8 @@ public class TransactionService {
     @Transactional(noRollbackFor = {
             ResourceNotFoundException.class,
             RecipientNotFoundException.class,
-            InsufficientBalanceException.class
-            })
+            InsufficientBalanceException.class,
+            InvalidAccountStatusException.class})
     public TransactionResponse transfer(Long senderAccount, TransferRequest request) {
 
         Account sender = accountRep.findByIdForUpdate(senderAccount)
@@ -143,6 +143,14 @@ public class TransactionService {
             throw new RecipientNotFoundException();
         }
         transaction.setRecipient(recipient);
+        if (!AccountStatus.ACTIVE.equals(sender.getStatus()) ||
+                !AccountStatus.ACTIVE.equals(recipient.getStatus())) {
+            transaction.setStatus(TransactionStatus.FAILED);
+            transactionRep.save(transaction);
+            logRepository.save(AuditLogs.failure(
+                    transaction, null, FailureReason.ACCOUNT_FROZEN, null));
+            throw new InvalidAccountStatusException(ErrorMessages.ACCOUNT_FROZEN);
+        }
         if (sender.getBalance().compareTo(request.amount()) < 0) {
             transaction.setStatus(TransactionStatus.FAILED);
             transactionRep.save(transaction);

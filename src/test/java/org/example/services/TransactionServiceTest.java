@@ -300,6 +300,53 @@ class TransactionServiceTest {
     }
 
     @Test
+    void transfer_ShouldThrow_InvalidAccountStatusException_WhenAccountIsFrozen() {
+        // 1. Arrange
+        Long senderAccNumber = 12345678L;
+        TransferRequest request = TransactionTestData.validTransferRequest();
+        Account sender = AccountTestData.frozenPersonAccount(); // 11111111L
+        Account recipient = AccountTestData.activePersonAccount2(); // 2222222L
+        BigDecimal senderInitialBalance = sender.getBalance();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByEmailOrPhoneForUpdate(request.recipientEmail()))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        assertThrows(InvalidAccountStatusException.class, () ->
+                txService.transfer(senderAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(tx);
+        assertNotNull(log);
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(TransactionStatus.FAILED, tx.getStatus());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        assertEquals(senderAccNumber, tx.getSender().getAccountNumber());
+        assertEquals(recipient, tx.getRecipient());
+
+        assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
+        assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
+
+        verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
     void transfer_ShouldThrow_IllegalArgumentException_WhenRecipientDataIsEmpty() {
         // 1. Arrange
         Long senderAccNumber = 11111111L;
