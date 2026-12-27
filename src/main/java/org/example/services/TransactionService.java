@@ -179,7 +179,7 @@ public class TransactionService {
         if (transactionRep.existsByExternalReference(request.externalReference())) {
             logRepository.save(AuditLogs.failure(request.cardNumber(), recipientAccount.toString(), request.amount(),
                     TransactionType.CARD_PAYMENT, FailureReason.DUPLICATED, request.externalReference()));
-            throw new ResourceAlreadyRegisteredException(ErrorMessages.DUPLICATED_PAYMENT_REQUEST);
+            throw new UnauthorizedCardPaymentException();
         }
 
         Account sender = accountRep.findByCardNumberForUpdate(request.cardNumber())
@@ -194,7 +194,7 @@ public class TransactionService {
             logRepository.save(AuditLogs.failure(
                     request.cardNumber(), recipientAccount.toString(), request.amount(),
                     TransactionType.CARD_PAYMENT, FailureReason.ACCOUNT_FROZEN, request.externalReference()));
-            throw new InvalidAccountStatusException(ErrorMessages.ACCOUNT_FROZEN);
+            throw new UnauthorizedCardPaymentException();
         }
         Transaction transaction = new Transaction(TransactionType.CARD_PAYMENT, sender, null,
                 request.amount(), TransactionStatus.FAILED, PaymentMethod.CARD, request.externalReference());

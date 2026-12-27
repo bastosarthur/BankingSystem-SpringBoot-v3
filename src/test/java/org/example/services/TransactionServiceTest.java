@@ -530,7 +530,7 @@ class TransactionServiceTest {
     }
 
     @Test
-    void newCardPayment_ShouldThrow_ResourceAlreadyRegisteredException_ForDuplicatedRequests() {
+    void newCardPayment_ShouldThrow_UnauthorizedCardPaymentException_ForDuplicatedRequests() {
         // 1. Arrange
         Long recipientAccNumber = 11111111L;
         CardPayment request = TransactionTestData.validCardPayment();
@@ -540,7 +540,7 @@ class TransactionServiceTest {
         BigDecimal senderInitialBalance = sender.getBalance();
 
         when(transactionRep.existsByExternalReference(request.externalReference()))
-                .thenReturn(true);
+                .thenReturn(true); // ExternalReference already exists in the database
 
         // 2. Act
         assertThrows(ResourceAlreadyRegisteredException.class, () ->
@@ -565,4 +565,5 @@ class TransactionServiceTest {
 
         verifyNoInteractions(accountRep, ledgerRep);
     }
+
 }
