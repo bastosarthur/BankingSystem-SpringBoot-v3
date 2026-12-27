@@ -13,10 +13,7 @@ import org.example.enums.AttemptResult;
 import org.example.enums.FailureReason;
 import org.example.enums.TransactionStatus;
 import org.example.enums.TransactionType;
-import org.example.exceptions.InsufficientBalanceException;
-import org.example.exceptions.InvalidAccountStatusException;
-import org.example.exceptions.RecipientNotFoundException;
-import org.example.exceptions.ResourceNotFoundException;
+import org.example.exceptions.*;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.TransactionTestData;
@@ -530,5 +527,42 @@ class TransactionServiceTest {
         assertEquals(request.amount(), tx.getAmount());
         assertEquals(request.amount(), log.getAmount());
         assertEquals(request.amount(), ledger.getAmount());
+    }
+
+    @Test
+    void newCardPayment_ShouldThrow_ResourceAlreadyRegisteredException_ForDuplicatedRequests() {
+        // 1. Arrange
+        Long recipientAccNumber = 11111111L;
+        CardPayment request = TransactionTestData.validCardPayment();
+        Account recipient = AccountTestData.activePersonAccount();
+        Account sender = AccountTestData.activePersonAccount2();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(transactionRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(true);
+
+        // 2. Act
+        assertThrows(ResourceAlreadyRegisteredException.class, () ->
+                txService.newCardPayment(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(TransactionType.CARD_PAYMENT, log.getType());
+        assertEquals(FailureReason.DUPLICATED, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        assertEquals(request.amount(), log.getAmount());
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(request.externalReference(), log.getExternalReference());
+
+        verifyNoInteractions(accountRep, ledgerRep);
     }
 }
