@@ -68,8 +68,16 @@ public class TransactionTestData {
     public static CardPayment validCardPayment() {
         return new CardPayment(
                 UUID.randomUUID(),
-                "2222222222222222",
+                "121212122121213",
                 BigDecimal.valueOf(1000)
+        );
+    }
+
+    public static CardPayment bigCardPayment() {
+        return new CardPayment(
+                UUID.randomUUID(),
+                "121212122121213",
+                BigDecimal.valueOf(1000000000)
         );
     }
 }

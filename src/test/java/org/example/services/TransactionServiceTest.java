@@ -632,6 +632,7 @@ class TransactionServiceTest {
         assertEquals(senderInitialBalance, sender.getBalance());
 
         assertEquals(sender.getAccountNumber(), Long.valueOf(log.getSenderAccount()));
+        assertEquals(request.cardNumber(), sender.getCardNumber());
         assertEquals(recipientAccNumber, recipient.getAccountNumber());
         assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
         assertEquals(request.amount(), log.getAmount());
@@ -639,6 +640,57 @@ class TransactionServiceTest {
         assertEquals(TransactionType.CARD_PAYMENT, log.getType());
         assertEquals(AttemptResult.FAILED, log.getAttemptResult());
         assertEquals(FailureReason.ACCOUNT_FROZEN, log.getFailureReason());
+
+        verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
+    void newCardPayment_ShouldThrow_UnauthorizedCardPaymentException_WhenInsufficientBalance() {
+        // 1. Arrange
+        Long recipientAccNumber = 11111111L;
+        CardPayment request = TransactionTestData.bigCardPayment(); // amount = 1000000000
+        Account recipient = AccountTestData.activePersonAccount();
+        Account sender = AccountTestData.activePersonAccount2();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(accountRep.findByCardNumberForUpdate(request.cardNumber()))
+                .thenReturn(Optional.of(sender));
+
+        when(accountRep.findByIdForUpdate(recipientAccNumber))
+                .thenReturn(Optional.of(recipient));
+
+        // 2. Act
+        assertThrows(UnauthorizedCardPaymentException.class, () ->
+                txService.newCardPayment(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<Transaction> txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRep, times(1)).save(txCaptor.capture());
+        Transaction tx = txCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(tx);
+        assertNotNull(log);
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(recipientAccNumber, tx.getRecipient().getAccountNumber());
+        assertEquals(request.cardNumber(), tx.getSender().getCardNumber());
+        assertEquals(sender.getAccountNumber(), tx.getSender().getAccountNumber());
+
+        assertEquals(TransactionStatus.FAILED, tx.getStatus());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(FailureReason.INSUFFICIENT_BALANCE, log.getFailureReason());
+        assertEquals(TransactionType.CARD_PAYMENT, tx.getType());
+        assertEquals(TransactionType.CARD_PAYMENT, log.getType());
+
+        assertEquals(request.externalReference(), tx.getExternalReference());
+        assertEquals(request.externalReference(), log.getExternalReference());
 
         verifyNoInteractions(ledgerRep);
     }
