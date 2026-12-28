@@ -245,6 +245,39 @@ class PaymentRequestServiceTest {
     }
 
     @Test
+    void completePaymentRequest_ShouldThrow_ResourceNotFoundException_WhenInvalidPaymentCode() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        ConfirmPayRequest request = PayRequestTestData.invalidConfirmRequest();
+        Account sender = AccountTestData.activePersonAccount();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(requestRep.findByPaymentCodeForUpdate(request.paymentCode()))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(ResourceNotFoundException.class, () ->
+                reqService.completePaymentRequest(senderAccNumber, request));
+
+        // 3. Arrange
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(senderAccNumber, Long.valueOf(log.getSenderAccount()));
+        assertEquals(request.amount(), log.getAmount());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+        assertEquals(FailureReason.PAYMENT_REQUEST_NOT_FOUND, log.getFailureReason());
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+
+        verifyNoInteractions(ledgerRep, transactionRep);
+    }
+
+    @Test
     void addPaymentRequest() {
     }
 }

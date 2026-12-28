@@ -32,6 +32,12 @@ public class PayRequestTestData {
                 validAmount);
     }
 
+    public static ConfirmPayRequest invalidConfirmRequest() {
+        return new ConfirmPayRequest(
+                "InvalidPaymentCode",
+                validAmount);
+    }
+
     public static Transaction pendingTransaction() {
         Transaction transaction = new Transaction(
                 TransactionType.PAYMENT_REQUEST,
