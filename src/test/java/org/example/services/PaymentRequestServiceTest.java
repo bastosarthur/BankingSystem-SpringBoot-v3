@@ -6,10 +6,8 @@ import org.example.entities.Account;
 import org.example.entities.AuditLogs;
 import org.example.entities.PaymentRequest;
 import org.example.entities.Transaction;
-import org.example.enums.AttemptResult;
-import org.example.enums.PaymentRequestStatus;
-import org.example.enums.TransactionStatus;
-import org.example.enums.TransactionType;
+import org.example.enums.*;
+import org.example.exceptions.ResourceAlreadyRegisteredException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.PayRequestTestData;
@@ -112,6 +110,34 @@ class PaymentRequestServiceTest {
         assertEquals(recipientAccNumber, response.recipientAccount());
 
         assertEquals(payRequest.getPaymentCode(), response.paymentCode());
+    }
+
+    @Test
+    void newPaymentRequest_ShouldThrow_ResourceAlreadyRegisteredException_WhenDuplicatedExternalReference() {
+        // 1. Arrange
+        Long recipientAccNumber = 11111111L;
+        NewPaymentRequest request = PayRequestTestData.validRequest();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(true);
+
+        // 2. Act
+        assertThrows(ResourceAlreadyRegisteredException.class, () ->
+                reqService.newPaymentRequest(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(FailureReason.DUPLICATED, log.getFailureReason());
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(request.amount(), log.getAmount());
+
+        verifyNoInteractions(ledgerRep, transactionRep, accountRep);
     }
 
     @Test
