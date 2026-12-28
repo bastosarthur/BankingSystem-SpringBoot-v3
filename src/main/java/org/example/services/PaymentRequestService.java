@@ -4,12 +4,14 @@ package org.example.services;
 import org.example.dto.requests.AddPaymentRequest;
 import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
+import org.example.dto.requests.PayRequestUpdateWebhook;
 import org.example.dto.responses.PaymentRequestResponse;
 import org.example.entities.*;
 import org.example.enums.*;
 import org.example.exceptions.*;
 import org.example.repositories.*;
 import org.example.utility.PaymentCodeGenerator;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,17 +27,19 @@ public class PaymentRequestService {
     private final AuditLogsRepository logRepository;
     private final LedgerRepository ledgerRep;
     private final PaymentRequestRepository requestRep;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PaymentRequestService(
             AccountRepository accountRep, AccountCredentialsRepository credentialsRep,
             TransactionRepository transactionRep, AuditLogsRepository logRepository,
-            LedgerRepository ledgerRep, PaymentRequestRepository requestRep) {
+            LedgerRepository ledgerRep, PaymentRequestRepository requestRep, ApplicationEventPublisher eventPublisher) {
         this.accountRep = accountRep;
         this.credentialsRep = credentialsRep;
         this.transactionRep = transactionRep;
         this.logRepository = logRepository;
         this.ledgerRep = ledgerRep;
         this.requestRep = requestRep;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(noRollbackFor = {
@@ -112,6 +116,7 @@ public class PaymentRequestService {
             payRequest.setStatus(PaymentRequestStatus.EXPIRED);
             logRepository.save(AuditLogs.failure(transaction, payRequest,
                     FailureReason.EXPIRED_PAYMENT_REQUEST, payRequest.getExternalReference()));
+            eventPublisher.publishEvent(new PayRequestUpdateWebhook(payRequest));
             throw new ExpiredPaymentRequestException();
         }
 
@@ -157,6 +162,8 @@ public class PaymentRequestService {
 
         ledgerRep.save(FinancialLedger.newEntry(transaction));
         logRepository.save(AuditLogs.success(transaction, payRequest, payRequest.getExternalReference()));
+
+        eventPublisher.publishEvent(new PayRequestUpdateWebhook(payRequest));
 
         return new PaymentRequestResponse(payRequest);
     }
