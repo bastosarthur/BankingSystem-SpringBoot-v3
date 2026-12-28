@@ -1,14 +1,17 @@
 package org.example.entities;
 
 import jakarta.persistence.*;
+import org.example.enums.AttemptResult;
+import org.example.enums.FailureReason;
+import org.example.enums.TransactionType;
+import org.hibernate.annotations.Generated;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
+import org.hibernate.type.SqlTypes;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
-
-import org.example.enums.*;
-import org.hibernate.annotations.*;
-import org.hibernate.generator.EventType;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "audit_logs", schema = "banking")
@@ -115,6 +118,7 @@ public class AuditLogs {
         if (request != null) {
             log.paymentRequestId = request.getId();
             log.externalReference = request.getExternalReference();
+            log.amount = request.getAmount();
         }
         log.attemptResult = AttemptResult.FAILED;
         log.failureReason = reason;

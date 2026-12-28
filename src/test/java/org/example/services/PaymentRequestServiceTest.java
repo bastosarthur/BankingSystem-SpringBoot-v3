@@ -278,6 +278,47 @@ class PaymentRequestServiceTest {
     }
 
     @Test
+    void completePaymentRequest_ShouldThrow_ResourceNotFoundException_WhenTransactionNotFound() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        ConfirmPayRequest request = PayRequestTestData.validConfirmRequest();
+        PaymentRequest payRequest = PayRequestTestData.pendingPayRequest();
+        Account sender = AccountTestData.activePersonAccount();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(requestRep.findByPaymentCodeForUpdate(request.paymentCode()))
+                .thenReturn(Optional.of(payRequest));
+
+        when(transactionRep.findByIdForUpdate(payRequest.getTransaction().getId()))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(ResourceNotFoundException.class, () ->
+                reqService.completePaymentRequest(senderAccNumber, request));
+
+        // 3. Arrange
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+        assertNull(log.getTransactionId());
+
+        assertEquals(request.amount(), payRequest.getAmount());
+        assertEquals(request.amount(), log.getAmount());
+        assertEquals(senderInitialBalance, sender.getBalance());
+
+
+        assertEquals(FailureReason.TRANSACTION_NOT_FOUND, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        assertEquals(log.getPaymentRequestId(), payRequest.getId());
+        assertEquals(payRequest.getExternalReference(), log.getExternalReference());
+
+        verifyNoInteractions(ledgerRep, accountRep);
+    }
+
+    @Test
     void addPaymentRequest() {
     }
 }
