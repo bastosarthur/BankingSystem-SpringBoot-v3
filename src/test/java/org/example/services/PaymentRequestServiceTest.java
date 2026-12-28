@@ -8,6 +8,7 @@ import org.example.entities.PaymentRequest;
 import org.example.entities.Transaction;
 import org.example.enums.*;
 import org.example.exceptions.ResourceAlreadyRegisteredException;
+import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.PayRequestTestData;
@@ -134,10 +135,40 @@ class PaymentRequestServiceTest {
 
         assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
         assertEquals(FailureReason.DUPLICATED, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
         assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
         assertEquals(request.amount(), log.getAmount());
 
         verifyNoInteractions(ledgerRep, transactionRep, accountRep);
+    }
+
+    @Test
+    void newPaymentRequest_ShouldThrow_ResourceNotFoundException_WhenRecipientNotFound() {
+        //1. Arrange
+        Long invalidAccNumber = 12892312L;
+        NewPaymentRequest request = PayRequestTestData.validRequest();
+
+        when(accountRep.findById(invalidAccNumber))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(ResourceNotFoundException.class, () ->
+                reqService.newPaymentRequest(invalidAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(request.externalReference(), log.getExternalReference());
+        assertEquals(request.amount(), log.getAmount());
+        assertEquals(invalidAccNumber, Long.valueOf(log.getRecipientAccount()));
+
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(FailureReason.RECIPIENT_ACCOUNT_NOT_FOUND, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
     }
 
     @Test
