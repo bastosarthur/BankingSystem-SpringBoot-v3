@@ -6,6 +6,7 @@ import org.example.dto.requests.PayRequestUpdateWebhook;
 import org.example.dto.responses.PaymentRequestResponse;
 import org.example.entities.*;
 import org.example.enums.*;
+import org.example.exceptions.InsufficientBalanceException;
 import org.example.exceptions.ResourceAlreadyRegisteredException;
 import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.*;
@@ -316,6 +317,61 @@ class PaymentRequestServiceTest {
         assertEquals(payRequest.getExternalReference(), log.getExternalReference());
 
         verifyNoInteractions(ledgerRep, accountRep, eventPublisher);
+    }
+
+    @Test
+    void completePaymentRequest_ShouldThrow_InsufficientBalanceException() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        ConfirmPayRequest request = PayRequestTestData.bigConfirmRequest();
+        PaymentRequest payRequest = PayRequestTestData.bigPendingPayRequest();
+        Transaction transaction = PayRequestTestData.bigPendingTransaction();
+        Account sender = AccountTestData.activePersonAccount();
+        Account recipient = payRequest.getRecipient();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(requestRep.findByPaymentCodeForUpdate(request.paymentCode()))
+                .thenReturn(Optional.of(payRequest));
+        when(transactionRep.findByIdForUpdate(payRequest.getTransaction().getId()))
+                .thenReturn(Optional.of(transaction));
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        // 2. Act
+        assertThrows(InsufficientBalanceException.class, () ->
+                reqService.completePaymentRequest(senderAccNumber, request));
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(senderInitialBalance, sender.getBalance());
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(recipient.getAccountNumber(), transaction.getRecipient().getAccountNumber());
+        assertEquals(transaction.getRecipient().getAccountNumber(), payRequest.getRecipient().getAccountNumber());
+        assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
+
+        assertEquals(request.paymentCode(), payRequest.getPaymentCode());
+        assertEquals(transaction.getPaymentMethod(), payRequest.getPaymentMethod());
+        assertEquals(request.amount(), payRequest.getAmount());
+        assertEquals(payRequest.getAmount(), transaction.getAmount());
+        assertEquals(transaction.getAmount(), log.getAmount());
+
+        assertEquals(transaction.getId(), log.getTransactionId());
+        assertEquals(transaction.getId(), payRequest.getTransaction().getId());
+        assertEquals(payRequest.getId(), log.getPaymentRequestId());
+
+        assertEquals(FailureReason.INSUFFICIENT_BALANCE, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        assertEquals(transaction.getExternalReference(), payRequest.getExternalReference());
+        assertEquals(payRequest.getExternalReference(), log.getExternalReference());
+
+        verifyNoInteractions(ledgerRep, eventPublisher);
     }
 
     @Test
