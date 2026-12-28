@@ -4,12 +4,14 @@ package org.example.config;
 import org.example.clients.PayRequestWebHookClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 
 @Component
+@EnableAsync
 public class HttpClientConfig {
 
     @Bean

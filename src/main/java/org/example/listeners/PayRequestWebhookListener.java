@@ -8,15 +8,15 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
-public class PaymentWebhookListener {
+public class PayRequestWebhookListener {
 
     private final PayRequestWebHookClient webhookClient;
 
-    public PaymentWebhookListener(PayRequestWebHookClient webhookClient) {
+    public PayRequestWebhookListener(PayRequestWebHookClient webhookClient) {
         this.webhookClient = webhookClient;
     }
 
-    @Async // Optional: needs @EnableAsync on your main/config class
+    @Async // needs @EnableAsync on your main/config class
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPaymentUpdated(PayRequestUpdateWebhook event) {
         try {
