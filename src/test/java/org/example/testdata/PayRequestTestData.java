@@ -1,39 +1,65 @@
 package org.example.testdata;
 
+import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
 import org.example.entities.Account;
-import org.example.enums.AccountStatus;
-import org.example.enums.AccountType;
-import org.example.enums.PaymentMethod;
+import org.example.entities.PaymentRequest;
+import org.example.entities.Transaction;
+import org.example.enums.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public class PayRequestTestData {
 
     public static UUID externalReference = UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d472");
+    public static BigDecimal validAmount = BigDecimal.valueOf(1000);
+    public static String pixPaymentCode =
+            "00020126300014BR.GOV.BCB.PIX0108100000045204000053039865409150000." +
+            "005802BR5913BANKINGSYSTEM6006RECIFE62290525f47ac10b58cc4372a5670e02b63041908";
 
     public static NewPaymentRequest validRequest() {
         return new NewPaymentRequest(
                 externalReference,
                 PaymentMethod.PIX,
-                BigDecimal.valueOf(1000));
+                validAmount);
     }
 
-    /*
-    public static PaymentRequest newPayRequest() {
-        return new PaymentRequest(
-                externalReference,
+    public static ConfirmPayRequest validConfirmRequest() {
+        return new ConfirmPayRequest(
+                pixPaymentCode,
+                validAmount);
+    }
+
+    public static Transaction pendingTransaction() {
+        Transaction transaction = new Transaction(
+                TransactionType.PAYMENT_REQUEST,
+                null,
                 activePersonAccount2(),
-                activePersonAccount(),
+                validAmount,
+                TransactionStatus.PENDING,
+                PaymentMethod.PIX,
+                externalReference);
+        transaction.setId(1L);
+        return transaction;
+    }
+
+    public static PaymentRequest pendingPayRequest() {
+        PaymentRequest request = new PaymentRequest(
+                externalReference,
+                null,
+                activePersonAccount2(),
                 PaymentMethod.PIX,
                 BigDecimal.valueOf(1000),
-                validTx,
-
+                pendingTransaction(),
+                PaymentRequestStatus.PENDING);
+        request.setPaymentCode(pixPaymentCode);
+        request.setId(2L);
+        request.setExpiresAt(LocalDateTime.now().plusDays(3));
+        return request;
 
     }
-
-     */
 
     public static Account activePersonAccount() {
         Account account = new Account(

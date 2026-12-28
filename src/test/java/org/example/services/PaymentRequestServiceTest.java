@@ -1,11 +1,10 @@
 package org.example.services;
 
+import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
+import org.example.dto.requests.PayRequestUpdateWebhook;
 import org.example.dto.responses.PaymentRequestResponse;
-import org.example.entities.Account;
-import org.example.entities.AuditLogs;
-import org.example.entities.PaymentRequest;
-import org.example.entities.Transaction;
+import org.example.entities.*;
 import org.example.enums.*;
 import org.example.exceptions.ResourceAlreadyRegisteredException;
 import org.example.exceptions.ResourceNotFoundException;
@@ -173,6 +172,76 @@ class PaymentRequestServiceTest {
 
     @Test
     void completePaymentRequest() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        ConfirmPayRequest request = PayRequestTestData.validConfirmRequest();
+        PaymentRequest payRequest = PayRequestTestData.pendingPayRequest();
+        Transaction transaction = PayRequestTestData.pendingTransaction();
+        Account sender = AccountTestData.activePersonAccount();
+        Account recipient = payRequest.getRecipient();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+        BigDecimal senderInitialBalance = sender.getBalance();
+
+        when(requestRep.findByPaymentCodeForUpdate(request.paymentCode()))
+                .thenReturn(Optional.of(payRequest));
+        when(transactionRep.findByIdForUpdate(payRequest.getTransaction().getId()))
+                .thenReturn(Optional.of(transaction));
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.of(sender));
+
+        // 2. Act
+        PaymentRequestResponse response = reqService.completePaymentRequest(senderAccNumber, request);
+
+        ArgumentCaptor<FinancialLedger> ledgerCaptor = ArgumentCaptor.forClass(FinancialLedger.class);
+        verify(ledgerRep, times(1)).save(ledgerCaptor.capture());
+        FinancialLedger ledger = ledgerCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        ArgumentCaptor<PayRequestUpdateWebhook> eventCaptor = ArgumentCaptor.forClass(PayRequestUpdateWebhook.class);
+        verify(eventPublisher, times(1)).publishEvent(eventCaptor.capture());
+        PayRequestUpdateWebhook webhook = eventCaptor.getValue();
+
+        assertNotNull(response);
+        assertNotNull(ledger);
+        assertNotNull(log);
+        assertNotNull(webhook);
+
+        assertEquals(sender.getBalance(), senderInitialBalance.subtract(request.amount()));
+        assertEquals(recipient.getBalance(), recipientInitialBalance.add(request.amount()));
+
+        assertEquals(request.amount(), response.amount());
+        assertEquals(response.amount(), ledger.getAmount());
+        assertEquals(response.amount(), log.getAmount());
+
+        assertEquals(senderAccNumber, response.senderAccount());
+        assertEquals(recipient.getAccountNumber(), response.recipientAccount());
+
+        assertEquals(transaction.getId(), response.transactionId());
+        assertEquals(payRequest.getId(), response.payRequestId());
+        assertEquals(transaction.getId(), payRequest.getTransaction().getId());
+
+        assertEquals(PaymentRequestStatus.PAID, response.status());
+        assertEquals(PaymentRequestStatus.PAID, payRequest.getStatus());
+        assertEquals(transaction.getPaymentMethod(), response.paymentMethod());
+        assertEquals(payRequest.getPaymentMethod(), response.paymentMethod());
+
+        assertEquals(TransactionType.PAYMENT_REQUEST, transaction.getType());
+
+        assertEquals(request.paymentCode(), payRequest.getPaymentCode());
+        assertEquals(transaction.getExternalReference(), response.externalReference());
+        assertEquals(response.externalReference(), payRequest.getExternalReference());
+
+        assertEquals(webhook.transactionId(), transaction.getId());
+        assertEquals(webhook.payRequestId(), payRequest.getId());
+        assertEquals(webhook.amount(), request.amount());
+        assertEquals(webhook.senderAccount(), sender.getAccountNumber());
+        assertEquals(webhook.recipientAccount(), recipient.getAccountNumber());
+        assertEquals(webhook.paymentMethod(), transaction.getPaymentMethod());
+        assertEquals(webhook.senderAccount(), sender.getAccountNumber());
+        assertEquals(webhook.status(), payRequest.getStatus());
     }
 
     @Test
