@@ -274,7 +274,7 @@ class PaymentRequestServiceTest {
 
         assertEquals(senderInitialBalance, sender.getBalance());
 
-        verifyNoInteractions(ledgerRep, transactionRep);
+        verifyNoInteractions(ledgerRep, transactionRep, eventPublisher);
     }
 
     @Test
@@ -315,7 +315,51 @@ class PaymentRequestServiceTest {
         assertEquals(log.getPaymentRequestId(), payRequest.getId());
         assertEquals(payRequest.getExternalReference(), log.getExternalReference());
 
-        verifyNoInteractions(ledgerRep, accountRep);
+        verifyNoInteractions(ledgerRep, accountRep, eventPublisher);
+    }
+
+    @Test
+    void completePaymentRequest_ShouldThrow_ResourceNotFoundException_WhenSenderNotFound() {
+        // 1. Arrange
+        Long senderAccNumber = 11111111L;
+        ConfirmPayRequest request = PayRequestTestData.validConfirmRequest();
+        PaymentRequest payRequest = PayRequestTestData.pendingPayRequest();
+        Transaction transaction = PayRequestTestData.pendingTransaction();
+        Account recipient = transaction.getRecipient();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(requestRep.findByPaymentCodeForUpdate(request.paymentCode()))
+                .thenReturn(Optional.of(payRequest));
+        when(transactionRep.findByIdForUpdate(payRequest.getTransaction().getId()))
+                .thenReturn(Optional.of(transaction));
+        when(accountRep.findByIdForUpdate(senderAccNumber))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(ResourceNotFoundException.class, () ->
+                reqService.completePaymentRequest(senderAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipient.getBalance(), recipientInitialBalance);
+
+        assertEquals(recipient, transaction.getRecipient());
+        assertEquals(recipient.getAccountNumber(), Long.valueOf(log.getRecipientAccount()));
+
+        assertEquals(transaction.getId(), log.getTransactionId());
+        assertEquals(transaction.getId(), payRequest.getTransaction().getId());
+        assertEquals(payRequest.getId(), log.getPaymentRequestId());
+
+        assertEquals(request.amount(), transaction.getAmount());
+        assertEquals(transaction.getAmount(), payRequest.getAmount());
+        assertEquals(payRequest.getAmount(), log.getAmount());
+
+        verifyNoInteractions(ledgerRep, eventPublisher);
     }
 
     @Test
