@@ -1,5 +1,6 @@
 package org.example.testdata;
 
+import org.example.dto.requests.AddPaymentRequest;
 import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
 import org.example.entities.Account;
@@ -14,6 +15,7 @@ import java.util.UUID;
 public class PayRequestTestData {
 
     public static UUID externalReference = UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d472");
+    public static UUID externalReference2 = UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d473");
     public static BigDecimal validAmount = BigDecimal.valueOf(1000);
     public static BigDecimal bigAmount = BigDecimal.valueOf(10000000);
     public static String pixPaymentCode =
@@ -127,6 +129,13 @@ public class PayRequestTestData {
         account.setAccountNumber(22222222L);
         account.setBalance(BigDecimal.valueOf(5000.00));
         return account;
+    }
+
+    public static AddPaymentRequest validAddRequest() {
+        return new AddPaymentRequest(
+                externalReference2,
+                PaymentMethod.PIX,
+                1L);
     }
 
 }

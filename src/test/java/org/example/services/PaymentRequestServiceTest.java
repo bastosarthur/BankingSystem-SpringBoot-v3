@@ -1,5 +1,6 @@
 package org.example.services;
 
+import org.example.dto.requests.AddPaymentRequest;
 import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
 import org.example.dto.requests.PayRequestUpdateWebhook;
@@ -420,5 +421,52 @@ class PaymentRequestServiceTest {
 
     @Test
     void addPaymentRequest() {
+        // 1. Arrange
+        Long recipientAccNumber = 22222222L;
+        AddPaymentRequest request = PayRequestTestData.validAddRequest();
+        PaymentRequest payRequest = PayRequestTestData.pendingPayRequest();
+        Transaction transaction = PayRequestTestData.pendingTransaction();
+        Account recipient = transaction.getRecipient();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(false);
+        when(accountRep.findById(recipientAccNumber))
+                .thenReturn(Optional.of(recipient));
+        when(transactionRep.findByIdForUpdate(request.transactionId()))
+                .thenReturn(Optional.of(transaction));
+
+        // 2. Act
+        PaymentRequestResponse response = reqService.addPaymentRequest(recipientAccNumber, request);
+
+        // 3. Assert
+        ArgumentCaptor<PaymentRequest> reqCaptor = ArgumentCaptor.forClass(PaymentRequest.class);
+        verify(requestRep, times(1)).save(reqCaptor.capture());
+        PaymentRequest newPayRequest = reqCaptor.getValue();
+
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(newPayRequest);
+        assertNotNull(log);
+        assertNotNull(newPayRequest.getPaymentCode());
+
+        assertEquals(recipientAccNumber, transaction.getRecipient().getAccountNumber());
+        assertEquals(recipientAccNumber, newPayRequest.getRecipient().getAccountNumber());
+
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(transaction.getAmount(), newPayRequest.getAmount());
+        assertEquals(request.transactionId(), transaction.getId());
+        assertEquals(transaction.getId(), newPayRequest.getTransaction().getId());
+
+        assertEquals(request.paymentMethod(), newPayRequest.getPaymentMethod());
+
+        assertEquals(TransactionStatus.PENDING, transaction.getStatus());
+        assertEquals(PaymentRequestStatus.PENDING, newPayRequest.getStatus());
+        assertNull(transaction.getCompletedAt());
+
+        verifyNoInteractions(ledgerRep);
     }
 }
