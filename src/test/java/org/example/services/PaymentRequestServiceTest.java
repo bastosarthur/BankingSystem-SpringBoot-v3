@@ -424,7 +424,6 @@ class PaymentRequestServiceTest {
         // 1. Arrange
         Long recipientAccNumber = 22222222L;
         AddPaymentRequest request = PayRequestTestData.validAddRequest();
-        PaymentRequest payRequest = PayRequestTestData.pendingPayRequest();
         Transaction transaction = PayRequestTestData.pendingTransaction();
         Account recipient = transaction.getRecipient();
         BigDecimal recipientInitialBalance = recipient.getBalance();
@@ -465,8 +464,38 @@ class PaymentRequestServiceTest {
 
         assertEquals(TransactionStatus.PENDING, transaction.getStatus());
         assertEquals(PaymentRequestStatus.PENDING, newPayRequest.getStatus());
+        assertEquals(AttemptResult.PENDING, log.getAttemptResult());
         assertNull(transaction.getCompletedAt());
 
         verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
+    void addPaymentRequest_ShouldThrow_ResourceAlreadyRegisteredException_WhenDuplicatedExternalReference() {
+        // 1. Arrange
+        Long recipientAccNumber = 22222222L;
+        AddPaymentRequest request = PayRequestTestData.validAddRequest();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(true);
+
+        //2. Act
+        assertThrows(ResourceAlreadyRegisteredException.class, () ->
+                reqService.addPaymentRequest(recipientAccNumber, request));
+
+        // 3. Arrange
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(FailureReason.DUPLICATED, log.getFailureReason());
+        assertEquals(request.externalReference(), log.getExternalReference());
+
+        verifyNoInteractions(ledgerRep, accountRep, transactionRep);
     }
 }
