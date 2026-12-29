@@ -114,6 +114,9 @@ public class AuditLogs {
                 log.cardNumber = transaction.getCardNumber();
                 log.externalReference = externalReference;
             }
+            if (TransactionType.PAYMENT_REQUEST.equals(transaction.getType())) {
+                log.externalReference = externalReference;
+            }
         }
         if (request != null) {
             log.paymentRequestId = request.getId();

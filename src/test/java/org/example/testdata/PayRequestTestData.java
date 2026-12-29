@@ -71,6 +71,19 @@ public class PayRequestTestData {
         return transaction;
     }
 
+    public static Transaction approvedTransaction() {
+        Transaction transaction = new Transaction(
+                TransactionType.PAYMENT_REQUEST,
+                null,
+                activePersonAccount2(),
+                validAmount,
+                TransactionStatus.APPROVED,
+                PaymentMethod.PIX,
+                externalReference);
+        transaction.setId(1L);
+        return transaction;
+    }
+
     public static PaymentRequest pendingPayRequest() {
         PaymentRequest request = new PaymentRequest(
                 externalReference,

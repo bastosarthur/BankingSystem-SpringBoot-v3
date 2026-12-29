@@ -7,10 +7,7 @@ import org.example.dto.requests.PayRequestUpdateWebhook;
 import org.example.dto.responses.PaymentRequestResponse;
 import org.example.entities.*;
 import org.example.enums.*;
-import org.example.exceptions.InsufficientBalanceException;
-import org.example.exceptions.ResourceAlreadyRegisteredException;
-import org.example.exceptions.ResourceNotFoundException;
-import org.example.exceptions.UnauthorizedAccessException;
+import org.example.exceptions.*;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.PayRequestTestData;
@@ -564,6 +561,47 @@ class PaymentRequestServiceTest {
 
         assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
         assertEquals(FailureReason.NOT_AUTHORIZED, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        verifyNoInteractions(ledgerRep);
+    }
+
+    @Test
+    void addPaymentRequest_ShouldThrow_InvalidStatusException_WhenTransactionIsNotPending() {
+        // 1. Arrange
+        Long recipientAccNumber = 22222222L;
+        AddPaymentRequest request = PayRequestTestData.validAddRequest();
+        Transaction transaction = PayRequestTestData.approvedTransaction();
+        Account recipient = transaction.getRecipient();
+        BigDecimal recipientInitialBalance = recipient.getBalance();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(false);
+        when(accountRep.findById(recipientAccNumber))
+                .thenReturn(Optional.of(recipient));
+        when(transactionRep.findByIdForUpdate(request.transactionId()))
+                .thenReturn(Optional.of(transaction));
+
+        // 2. Act
+        assertThrows(InvalidStatusException.class, () ->
+                reqService.addPaymentRequest(recipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(recipientInitialBalance, recipient.getBalance());
+
+        assertEquals(request.transactionId(), log.getTransactionId());
+        assertEquals(recipientAccNumber, transaction.getRecipient().getAccountNumber());
+        assertEquals(recipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(request.externalReference(), log.getExternalReference());
+
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(FailureReason.INVALID_TRANSACTION_STATUS, log.getFailureReason());
         assertEquals(AttemptResult.FAILED, log.getAttemptResult());
 
         verifyNoInteractions(ledgerRep);
