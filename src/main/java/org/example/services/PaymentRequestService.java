@@ -201,7 +201,7 @@ public class PaymentRequestService {
         }
         if (!recipient.equals(transaction.getRecipient())) {
             logRepository.save(AuditLogs.failure(null, accountNumber.toString(), transaction.getAmount(),
-                    TransactionType.PAYMENT_REQUEST, FailureReason.NOT_AUTHORIZED));
+                    TransactionType.PAYMENT_REQUEST, FailureReason.NOT_AUTHORIZED, request.externalReference()));
             throw new UnauthorizedAccessException();
         }
         if (!transaction.getStatus().equals(TransactionStatus.PENDING)) {

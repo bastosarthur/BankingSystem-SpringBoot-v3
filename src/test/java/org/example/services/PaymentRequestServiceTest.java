@@ -10,6 +10,7 @@ import org.example.enums.*;
 import org.example.exceptions.InsufficientBalanceException;
 import org.example.exceptions.ResourceAlreadyRegisteredException;
 import org.example.exceptions.ResourceNotFoundException;
+import org.example.exceptions.UnauthorizedAccessException;
 import org.example.repositories.*;
 import org.example.testdata.AccountTestData;
 import org.example.testdata.PayRequestTestData;
@@ -528,6 +529,43 @@ class PaymentRequestServiceTest {
         assertEquals(request.externalReference(), log.getExternalReference());
 
         verifyNoInteractions(ledgerRep, transactionRep);
+    }
 
+    @Test
+    void addPaymentRequest_ShouldThrow_UnauthorizedAccessException_WhenRequestSenderIsDifferentFromTxRecipient() {
+        // 1. Arrange
+        Long differentAcc = 11111111L;
+        AddPaymentRequest request = PayRequestTestData.validAddRequest();
+        Transaction transaction = PayRequestTestData.pendingTransaction();
+        Account account = PayRequestTestData.activePersonAccount(); // TransactionRecipient is activePersonAccount2()
+        BigDecimal recipientInitialBalance = account.getBalance();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(false);
+        when(accountRep.findById(differentAcc))
+                .thenReturn(Optional.of(account));
+        when(transactionRep.findByIdForUpdate(request.transactionId()))
+                .thenReturn(Optional.of(transaction));
+
+        // 2. Act
+        assertThrows(UnauthorizedAccessException.class, () ->
+                reqService.addPaymentRequest(differentAcc, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(request.externalReference(), log.getExternalReference());
+        assertEquals(differentAcc, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(transaction.getAmount(), log.getAmount());
+
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(FailureReason.NOT_AUTHORIZED, log.getFailureReason());
+        assertEquals(AttemptResult.FAILED, log.getAttemptResult());
+
+        verifyNoInteractions(ledgerRep);
     }
 }
