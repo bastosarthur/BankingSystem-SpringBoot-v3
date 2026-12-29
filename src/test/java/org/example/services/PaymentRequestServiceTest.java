@@ -498,4 +498,36 @@ class PaymentRequestServiceTest {
 
         verifyNoInteractions(ledgerRep, accountRep, transactionRep);
     }
+
+    @Test
+    void addPaymentRequest_ShouldThrow_ResourceNotFoundException_WhenRecipientNotFound() {
+        // 1. Arrange
+        Long invalidRecipientAccNumber = 18284824L;
+        AddPaymentRequest request = PayRequestTestData.validAddRequest();
+        Transaction transaction = PayRequestTestData.pendingTransaction();
+
+        when(requestRep.existsByExternalReference(request.externalReference()))
+                .thenReturn(false);
+        when(accountRep.findById(invalidRecipientAccNumber))
+                .thenReturn(Optional.empty());
+
+        // 2. Act
+        assertThrows(ResourceNotFoundException.class, () ->
+                reqService.addPaymentRequest(invalidRecipientAccNumber, request));
+
+        // 3. Assert
+        ArgumentCaptor<AuditLogs> logCaptor = ArgumentCaptor.forClass(AuditLogs.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        AuditLogs log = logCaptor.getValue();
+
+        assertNotNull(log);
+
+        assertEquals(invalidRecipientAccNumber, Long.valueOf(log.getRecipientAccount()));
+        assertEquals(TransactionType.PAYMENT_REQUEST, log.getType());
+        assertEquals(FailureReason.RECIPIENT_ACCOUNT_NOT_FOUND, log.getFailureReason());
+        assertEquals(request.externalReference(), log.getExternalReference());
+
+        verifyNoInteractions(ledgerRep, transactionRep);
+
+    }
 }
