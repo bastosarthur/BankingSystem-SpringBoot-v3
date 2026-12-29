@@ -1,21 +1,26 @@
 package org.example.services;
 
-import org.example.dto.requests.*;
-import org.example.dto.responses.*;
+import jakarta.annotation.PostConstruct;
+import org.example.config.security.JwtService;
+import org.example.dto.requests.CreateAccountRequest;
+import org.example.dto.requests.LoginRequest;
+import org.example.dto.responses.AccountCreationResponse;
+import org.example.dto.responses.BalanceResponse;
+import org.example.dto.responses.LoginResponse;
 import org.example.entities.Account;
 import org.example.entities.AccountCredentials;
-import org.example.enums.*;
+import org.example.enums.AccountStatus;
+import org.example.exceptions.ErrorMessages;
+import org.example.exceptions.InvalidAccountStatusException;
+import org.example.exceptions.InvalidCredentialsException;
+import org.example.exceptions.ResourceNotFoundException;
 import org.example.repositories.AccountCredentialsRepository;
 import org.example.repositories.AccountRepository;
-import org.example.exceptions.*;
 import org.example.utility.AccountValidator;
 import org.example.utility.CardNumberGenerator;
-import org.mindrot.jbcrypt.BCrypt;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import jakarta.annotation.PostConstruct;
-
-import java.math.BigDecimal;
 
 
 @Service
@@ -26,14 +31,19 @@ AccountService {
     private final AccountCredentialsRepository credentialsRep;
     private final AccountValidator accValidator;
     private final CardNumberGenerator cardGenerator;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AccountService(
             AccountRepository accountRep, AccountCredentialsRepository credentialsRep,
-            AccountValidator accValidator, CardNumberGenerator cardGenerator) {
+            AccountValidator accValidator, CardNumberGenerator cardGenerator,
+            PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.accountRep = accountRep;
         this.credentialsRep = credentialsRep;
         this.accValidator = accValidator;
         this.cardGenerator = cardGenerator;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
 
 
     }
@@ -51,7 +61,7 @@ AccountService {
         String cardNumber = cardGenerator.generateUniqueCardNumber(); // CardNumberGenerator helper
         account.setCardNumber(cardNumber); // Setting generated cardNumber to account
 
-        String hashedPassword = BCrypt.hashpw(request.password(), BCrypt.gensalt());
+        String hashedPassword = passwordEncoder.encode(request.password());
         accountRep.save(account);
 
         AccountCredentials credentials = new AccountCredentials(account.getAccountNumber(), hashedPassword);
@@ -71,10 +81,11 @@ AccountService {
         AccountCredentials credentials = credentialsRep.findById(account.getAccountNumber())
                 .orElseThrow(InvalidCredentialsException::new);
         String hashedPassword = credentials.getHashedPassword();
-        if (!BCrypt.checkpw(request.password(), hashedPassword)) {
+        if (!passwordEncoder.matches(request.password(), hashedPassword)) {
             throw new InvalidCredentialsException();
         }
-        return new LoginResponse(account);
+        String token = jwtService.generateToken(String.valueOf(account.getAccountNumber()));
+        return new LoginResponse(account, token);
     }
 
     @Transactional(readOnly = true)
