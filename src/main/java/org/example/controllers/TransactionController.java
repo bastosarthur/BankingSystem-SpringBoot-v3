@@ -9,6 +9,8 @@ import org.example.services.AccountService;
 import org.example.services.TransactionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,23 +28,25 @@ public class TransactionController {
     }
 
 
-    @PostMapping("/{accountNumber}/deposit")
+    @PostMapping("/deposit")
     public ResponseEntity<TransactionResponse> deposit(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody DepositRequest request) {
 
-        TransactionResponse response = txService.deposit(accountNumber, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        TransactionResponse response = txService.deposit(userId, request);
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
 
-    @PostMapping("/{accountNumber}/withdraw")
+    @PostMapping("/withdraw")
     public ResponseEntity<TransactionResponse> withdraw(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody WithdrawRequest request) {
 
-        TransactionResponse response = txService.withdraw(accountNumber, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        TransactionResponse response = txService.withdraw(userId, request);
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
