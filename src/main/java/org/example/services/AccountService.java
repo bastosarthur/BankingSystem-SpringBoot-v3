@@ -10,10 +10,8 @@ import org.example.dto.responses.LoginResponse;
 import org.example.entities.Account;
 import org.example.entities.AccountCredentials;
 import org.example.enums.AccountStatus;
-import org.example.exceptions.ErrorMessages;
-import org.example.exceptions.InvalidAccountStatusException;
-import org.example.exceptions.InvalidCredentialsException;
-import org.example.exceptions.ResourceNotFoundException;
+import org.example.enums.Role;
+import org.example.exceptions.*;
 import org.example.repositories.AccountCredentialsRepository;
 import org.example.repositories.AccountRepository;
 import org.example.utility.AccountValidator;
@@ -64,7 +62,14 @@ AccountService {
         String hashedPassword = passwordEncoder.encode(request.password());
         accountRep.save(account);
 
-        AccountCredentials credentials = new AccountCredentials(account.getAccountNumber(), hashedPassword);
+        Role role = switch(request.type()) {
+            case PERSON -> Role.USER;
+            case BUSINESS -> Role.BUSINESS;
+            default -> throw new UnauthorizedAccessException();
+        };
+        AccountCredentials credentials = new AccountCredentials(
+                account.getAccountNumber(), hashedPassword, role);
+
         credentialsRep.save(credentials); // accountNumber and hashedPassword persisted in a different table
 
         return new AccountCreationResponse(account); // Returning record type response DTO
@@ -84,7 +89,7 @@ AccountService {
         if (!passwordEncoder.matches(request.password(), hashedPassword)) {
             throw new InvalidCredentialsException();
         }
-        String token = jwtService.generateToken(String.valueOf(account.getAccountNumber()));
+        String token = jwtService.generateToken(String.valueOf(account.getAccountNumber()), credentials.getRole());
         return new LoginResponse(account, token);
     }
 
