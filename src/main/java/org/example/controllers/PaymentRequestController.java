@@ -2,7 +2,6 @@ package org.example.controllers;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import org.example.dto.requests.AddPaymentRequest;
 import org.example.dto.requests.ConfirmPayRequest;
 import org.example.dto.requests.NewPaymentRequest;
@@ -13,7 +12,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Validated
@@ -53,12 +55,13 @@ public class PaymentRequestController {
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
-    @PostMapping("/{id}/add")
+    @PostMapping("/add")
     public ResponseEntity<PaymentRequestResponse> addPaymentRequest(
-            @PathVariable @Min(value = 10000000) Long id,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody AddPaymentRequest request) {
 
-        PaymentRequestResponse response = reqService.addPaymentRequest(id, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        PaymentRequestResponse response = reqService.addPaymentRequest(userId, request);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
