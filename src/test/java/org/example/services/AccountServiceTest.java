@@ -1,5 +1,6 @@
 package org.example.services;
 
+import org.example.config.security.JwtService;
 import org.example.dto.requests.LoginRequest;
 import org.example.dto.responses.AccountCreationResponse;
 import org.example.dto.responses.BalanceResponse;
@@ -20,7 +21,10 @@ import org.mindrot.jbcrypt.BCrypt;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -43,6 +47,12 @@ class AccountServiceTest {
     @Mock
     private CardNumberGenerator cardGenerator;
 
+    @Mock
+    private JwtService jwtService;
+
+    @Spy
+    private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
     @InjectMocks
     private AccountService accountService;
 
@@ -51,6 +61,7 @@ class AccountServiceTest {
     void createAccount() {
         // 1. Arrange
         String fakeCard = "4000123456789010";
+
 
         when(cardGenerator.generateUniqueCardNumber()).thenReturn(fakeCard);
 
@@ -71,7 +82,8 @@ class AccountServiceTest {
         ArgumentCaptor<AccountCredentials> credCaptor = ArgumentCaptor.forClass(AccountCredentials.class);
         verify(credentialsRep, times(1)).save(credCaptor.capture());
         AccountCredentials savedCreds = credCaptor.getValue();
-        assertNotEquals(AccountTestData.validPersonRequest().password(), savedCreds.getHashedPassword());
+        assertTrue(passwordEncoder.matches(
+                AccountTestData.validPersonRequest().password(), savedCreds.getHashedPassword()));
     }
 
     @Test
@@ -97,6 +109,7 @@ class AccountServiceTest {
     @Test
     void accountLogin() {
         // 1. Arrange
+        String fakeJwtToken = "fake.jwt.token";
         LoginRequest request = AccountTestData.validLoginRequest();
         Account account = AccountTestData.activePersonAccount();
         AccountCredentials credentials = AccountTestData.validCredentials();
@@ -106,6 +119,8 @@ class AccountServiceTest {
                 .thenReturn(Optional.of(account));
         when(credentialsRep.findById(account.getAccountNumber()))
                 .thenReturn(Optional.of(credentials));
+        when(jwtService.generateToken(String.valueOf(account.getAccountNumber())))
+                .thenReturn(fakeJwtToken);
 
         // 2. Act
         LoginResponse response = accountService.accountLogin(request);
@@ -116,7 +131,8 @@ class AccountServiceTest {
         assertEquals(account.getAccountNumber(), credentials.getCustomerId());
         assertEquals(account.getAccountNumber(), response.accountNumber());
         assertEquals(AccountType.PERSON, response.type());
-        assertTrue(BCrypt.checkpw(request.password(), credentials.getHashedPassword()));
+        assertTrue(passwordEncoder.matches(request.password(), credentials.getHashedPassword()));
+        assertEquals(fakeJwtToken, response.token());
 
         verify(accountRep, times(1)).findByCpfOrCnpj(request.document());
         verify(credentialsRep, times(1)).findById(account.getAccountNumber());
