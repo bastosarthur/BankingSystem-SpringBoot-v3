@@ -10,6 +10,8 @@ import org.example.dto.responses.PaymentRequestResponse;
 import org.example.services.PaymentRequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,12 +31,14 @@ public class PaymentRequestController {
         System.out.println("PaymentRequestController has been initialized successfully.");
     }
 
-    @PostMapping("/{id}/new")
+    @PostMapping("new")
     public ResponseEntity<PaymentRequestResponse> newPaymentRequest(
-            @PathVariable @Min(value = 10000000) Long id,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody NewPaymentRequest request) {
 
-        PaymentRequestResponse response = reqService.newPaymentRequest(id, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        PaymentRequestResponse response = reqService.newPaymentRequest(userId, request);
+
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
