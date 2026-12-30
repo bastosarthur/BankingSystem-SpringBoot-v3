@@ -1,7 +1,6 @@
 package org.example.controllers;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import org.example.dto.requests.CardPayment;
 import org.example.dto.requests.DepositRequest;
 import org.example.dto.requests.TransferRequest;
@@ -13,7 +12,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Validated
@@ -61,12 +63,13 @@ public class TransactionController {
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
-    @PostMapping("/{accountNumber}/cardpayment")
+    @PostMapping("/cardpayment")
     public ResponseEntity<TransactionResponse> cardPayment(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CardPayment request) {
 
-        TransactionResponse response = txService.newCardPayment(accountNumber, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        TransactionResponse response = txService.newCardPayment(userId, request);
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }

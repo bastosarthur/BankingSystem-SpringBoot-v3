@@ -35,6 +35,7 @@ public class SecurityConfig {
                         sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/register", "/auth/login").permitAll()
+                        .requestMatchers("/transactions/cardpayment/**").hasRole("BUSINESS")
                         .requestMatchers("/transactions/**").hasAnyRole("USER", "BUSINESS")
                         .requestMatchers("/api/payments/new/**").hasRole("BUSINESS")
                         .requestMatchers("/api/payments/confirm/**").hasAnyRole("USER", "BUSINESS")
