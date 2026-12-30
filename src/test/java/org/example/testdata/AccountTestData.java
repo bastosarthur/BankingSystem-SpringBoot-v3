@@ -25,7 +25,7 @@ public class AccountTestData {
     public static CreateAccountRequest validPersonRequest() {
         return new CreateAccountRequest(
                 "Lionel Messi",
-                "12345678910",
+                "12121212121",
                 "messi@gmail.com",
                 "81981818181",
                 AccountType.PERSON,
@@ -49,7 +49,7 @@ public class AccountTestData {
         Account account = new Account(
                 AccountType.PERSON,
                 AccountStatus.ACTIVE,
-                "12345678910",
+                "12121212121",
                 "Lionel Messi",
                 "messi@gmail.com",
                 "81981818181",
@@ -92,7 +92,7 @@ public class AccountTestData {
 
     public static AccountCredentials validCredentials() {
         return new AccountCredentials(
-                12345678L,
+                11111111L,
                 BCrypt.hashpw("Messi123*", BCrypt.gensalt()));
     }
 }
