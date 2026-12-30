@@ -7,6 +7,8 @@ import org.example.enums.TransactionType;
 import org.example.services.TransactionQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,12 +26,13 @@ public class TransactionQueryController {
         this.queryService = queryService;
     }
 
-    @GetMapping("/{accountNumber}/{transactionId}")
+    @GetMapping("/find/{transactionId}")
     public ResponseEntity<TransactionResponse> findTransaction(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
-            @PathVariable @Min(value = 100000000000L) Long transactionId) {
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long transactionId) {
 
-        TransactionResponse response = queryService.findTransaction(accountNumber, transactionId);
+        Long userId = Long.valueOf(jwt.getSubject());
+        TransactionResponse response = queryService.findTransaction(userId, transactionId);
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
