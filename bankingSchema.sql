@@ -14,6 +14,8 @@ create type failure_reason as enum ('INSUFFICIENT_BALANCE', 'ACCOUNT_FROZEN', 'I
 
 create type payment_request_status as enum ('PENDING', 'PAID', 'EXPIRED', 'CANCELED');
 
+create type role as enum ('USER', 'BUSINESS', 'ADMIN');
+
 create table if not exists accounts
 (
     account_number bigint generated always as identity (start with 10000000)
@@ -25,47 +27,48 @@ create table if not exists accounts
     cnpj           varchar(14)
         constraint unique_cnpj
             unique,
-    name           varchar(255)                                    not null,
-    email          varchar(255)                                    not null
+    name           varchar(255)                                                    not null,
+    email          varchar(255)                                                    not null
         constraint unique_email
             unique,
-    phone          varchar(11)                                     not null
+    phone          varchar(11)                                                     not null
         constraint unique_phone
             unique,
-    balance        numeric(15, 2) default 0                        not null
+    balance        numeric(15, 2)         default 0                                not null
         constraint valid_balance
             check (balance >= (0)::numeric),
     card_number    varchar(16)
         constraint unique_card_number
             unique,
-    type           account_type                                    not null,
-    status         account_status default 'ACTIVE'::account_status not null,
-    created_at     timestamp      default CURRENT_TIMESTAMP        not null,
+    type           banking.account_type                                            not null,
+    status         banking.account_status default 'ACTIVE'::banking.account_status not null,
+    created_at     timestamp              default CURRENT_TIMESTAMP                not null,
     frozen_at      timestamp,
     closed_at      timestamp,
     constraint valid_document_type
-        check (((type = 'PERSON'::account_type) AND (cpf IS NOT NULL) AND (cnpj IS NULL)) OR
-               ((type = 'BUSINESS'::account_type) AND (cnpj IS NOT NULL) AND (cpf IS NULL)) OR ((type = ANY
-                                                                                                 (ARRAY ['BANK_REVENUE_ACCOUNT'::account_type, 'EXTERNAL_INVESTMENT_ACCOUNT'::account_type])) AND
-                                                                                                (cpf IS NULL) AND
-                                                                                                (cnpj IS NULL))),
+        check (((type = 'PERSON'::banking.account_type) AND (cpf IS NOT NULL) AND (cnpj IS NULL)) OR
+               ((type = 'BUSINESS'::banking.account_type) AND (cnpj IS NOT NULL) AND (cpf IS NULL)) OR ((type = ANY
+                                                                                                         (ARRAY ['BANK_REVENUE_ACCOUNT'::banking.account_type, 'EXTERNAL_INVESTMENT_ACCOUNT'::banking.account_type])) AND
+                                                                                                        (cpf IS NULL) AND
+                                                                                                        (cnpj IS NULL))),
     constraint valid_account_status
-        check (((status = 'ACTIVE'::account_status) AND (frozen_at IS NULL) AND (closed_at IS NULL)) OR
-               ((status = 'FROZEN'::account_status) AND (frozen_at IS NOT NULL)) OR
-               ((status = 'CLOSED'::account_status) AND (closed_at IS NOT NULL)))
+        check (((status = 'ACTIVE'::banking.account_status) AND (frozen_at IS NULL) AND (closed_at IS NULL)) OR
+               ((status = 'FROZEN'::banking.account_status) AND (frozen_at IS NOT NULL)) OR
+               ((status = 'CLOSED'::banking.account_status) AND (closed_at IS NOT NULL)))
 );
 
 create table if not exists account_credentials
 (
-    account    bigint                              not null
+    account    bigint                                    not null
         constraint pk_credentials
             primary key
         constraint fk_accounts
             references accounts,
-    password   varchar(60)                         not null
+    password   varchar(60)                               not null
         constraint password_hash_length
             check (char_length((password)::text) = 60),
-    updated_at timestamp default CURRENT_TIMESTAMP not null
+    updated_at timestamp    default CURRENT_TIMESTAMP    not null,
+    role       banking.role default 'USER'::banking.role not null
 );
 
 create table if not exists transactions
@@ -73,7 +76,7 @@ create table if not exists transactions
     id                 bigint generated always as identity (start with 100000000000)
         constraint pk_transactions
             primary key,
-    type               transaction_type                                         not null,
+    type               banking.transaction_type                                                 not null,
     sender_account     bigint
         constraint fk_sender
             references accounts,
@@ -83,53 +86,54 @@ create table if not exists transactions
     pay_request_id     bigint
         constraint unique_payment_request
             unique,
-    amount             numeric(15, 2)                                           not null
+    amount             numeric(15, 2)                                                           not null
         constraint valid_amount
             check (amount > (0)::numeric),
-    status             transaction_status default 'PENDING'::transaction_status not null,
-    created_at         timestamp          default CURRENT_TIMESTAMP             not null,
+    status             banking.transaction_status default 'PENDING'::banking.transaction_status not null,
+    created_at         timestamp                  default CURRENT_TIMESTAMP                     not null,
     completed_at       timestamp,
-    payment_method     payment_method,
+    payment_method     banking.payment_method,
     card_number        varchar(16),
     external_reference uuid
         constraint unique_tx_external_reference
             unique,
     constraint valid_payment_method
-        check (((type = 'DEPOSIT'::transaction_type) AND (payment_method IS NULL)) OR
-               ((type = 'WITHDRAW'::transaction_type) AND (payment_method IS NULL)) OR
-               ((type = 'TRANSFER'::transaction_type) AND (payment_method IS NULL)) OR
-               ((type = 'PAYMENT_REQUEST'::transaction_type) AND (payment_method IS NOT NULL)) OR ((type = ANY
-                                                                                                    (ARRAY ['API_FEE'::transaction_type, 'OVERNIGHT_PROFIT'::transaction_type, 'OVERNIGHT_INVESTMENT'::transaction_type, 'REIMBURSEMENT'::transaction_type, 'INVESTMENT_PROFIT_SIMULATOR'::transaction_type, 'OVERNIGHT_REDEMPTION'::transaction_type])) AND
-                                                                                                   (payment_method IS NULL)) OR
-               ((type = 'CARD_PAYMENT'::transaction_type) AND (payment_method = 'CARD'::payment_method)))
-);
-
-alter table transactions
-    add constraint validate_transactions
-        check (((type = 'DEPOSIT'::transaction_type) AND (sender_account IS NULL) AND
+        check (((type = 'DEPOSIT'::banking.transaction_type) AND (payment_method IS NULL)) OR
+               ((type = 'WITHDRAW'::banking.transaction_type) AND (payment_method IS NULL)) OR
+               ((type = 'TRANSFER'::banking.transaction_type) AND (payment_method IS NULL)) OR
+               ((type = 'PAYMENT_REQUEST'::banking.transaction_type) AND (payment_method IS NOT NULL)) OR ((type = ANY
+                                                                                                            (ARRAY ['API_FEE'::banking.transaction_type, 'OVERNIGHT_PROFIT'::banking.transaction_type, 'OVERNIGHT_INVESTMENT'::banking.transaction_type, 'REIMBURSEMENT'::banking.transaction_type, 'INVESTMENT_PROFIT_SIMULATOR'::banking.transaction_type, 'OVERNIGHT_REDEMPTION'::banking.transaction_type])) AND
+                                                                                                           (payment_method IS NULL)) OR
+               ((type = 'CARD_PAYMENT'::banking.transaction_type) AND
+                (payment_method = 'CARD'::banking.payment_method))),
+    constraint validate_transactions
+        check (((type = 'DEPOSIT'::banking.transaction_type) AND (sender_account IS NULL) AND
                 (recipient_account IS NOT NULL)) OR
-               ((type = 'WITHDRAW'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'WITHDRAW'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NULL)) OR
-               ((type = 'TRANSFER'::transaction_type) AND (status = 'APPROVED'::transaction_status) AND
+               ((type = 'TRANSFER'::banking.transaction_type) AND (status = 'APPROVED'::banking.transaction_status) AND
                 (sender_account IS NOT NULL) AND (recipient_account IS NOT NULL)) OR
-               ((type = 'TRANSFER'::transaction_type) AND (status = 'FAILED'::transaction_status) AND
-                (sender_account IS NOT NULL)) OR
-               ((type = 'PAYMENT_REQUEST'::transaction_type) AND (status <> 'APPROVED'::transaction_status) AND
+               ((type = 'TRANSFER'::banking.transaction_type) AND (status = 'FAILED'::banking.transaction_status) AND
+                (sender_account IS NOT NULL)) OR ((type = 'PAYMENT_REQUEST'::banking.transaction_type) AND
+                                                  (status <> 'APPROVED'::banking.transaction_status) AND
+                                                  (recipient_account IS NOT NULL) AND
+                                                  (external_reference IS NOT NULL)) OR
+               ((type = 'PAYMENT_REQUEST'::banking.transaction_type) AND
+                (status = 'APPROVED'::banking.transaction_status) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NOT NULL) AND (external_reference IS NOT NULL)) OR
-               ((type = 'PAYMENT_REQUEST'::transaction_type) AND (status = 'APPROVED'::transaction_status) AND
-                (sender_account IS NOT NULL) AND (recipient_account IS NOT NULL) AND
-                (external_reference IS NOT NULL)) OR
-               ((type = 'API_FEE'::transaction_type) AND (sender_account IS NOT NULL) AND (recipient_account = 5000) AND
-                (amount = 0.50)) OR ((type = 'OVERNIGHT_PROFIT'::transaction_type) AND (sender_account = 6000) AND
-                                     (recipient_account = 5000)) OR
-               ((type = 'OVERNIGHT_INVESTMENT'::transaction_type) AND (sender_account IS NULL) AND
+               ((type = 'API_FEE'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
+                (recipient_account = 5000) AND (amount = 0.50)) OR
+               ((type = 'OVERNIGHT_PROFIT'::banking.transaction_type) AND (sender_account = 6000) AND
+                (recipient_account = 5000)) OR
+               ((type = 'OVERNIGHT_INVESTMENT'::banking.transaction_type) AND (sender_account IS NULL) AND
                 (recipient_account = 6000)) OR
-               ((type = 'INVESTMENT_PROFIT_SIMULATOR'::transaction_type) AND (sender_account = 6000) AND
+               ((type = 'INVESTMENT_PROFIT_SIMULATOR'::banking.transaction_type) AND (sender_account = 6000) AND
                 (recipient_account = 6000)) OR
-               ((type = 'OVERNIGHT_REDEMPTION'::transaction_type) AND (sender_account = 6000) AND
+               ((type = 'OVERNIGHT_REDEMPTION'::banking.transaction_type) AND (sender_account = 6000) AND
                 (recipient_account IS NULL)) OR
-               ((type = 'CARD_PAYMENT'::transaction_type) AND (sender_account IS NOT NULL) AND
-                (recipient_account IS NOT NULL) AND (external_reference IS NOT NULL))) not valid;
+               ((type = 'CARD_PAYMENT'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
+                (recipient_account IS NOT NULL) AND (external_reference IS NOT NULL)))
+);
 
 create table if not exists audit_logs
 (
@@ -146,16 +150,16 @@ create table if not exists audit_logs
     amount             numeric(15, 2)
         constraint valid_amount
             check (amount >= (0)::numeric),
-    type               transaction_type                    not null,
-    result             attempt_result                      not null,
-    failure_reason     failure_reason,
+    type               banking.transaction_type            not null,
+    result             banking.attempt_result              not null,
+    failure_reason     banking.failure_reason,
     date_time          timestamp default CURRENT_TIMESTAMP not null,
     card_number        varchar(16),
     constraint valid_transaction_result
-        check (((result = 'SUCCESS'::attempt_result) AND (failure_reason IS NULL)) OR
-               ((result = 'FAILED'::attempt_result) AND (failure_reason IS NOT NULL)) OR
-               ((type = 'PAYMENT_REQUEST'::transaction_type) AND (result = 'PENDING'::attempt_result) AND
-                (failure_reason IS NULL)))
+        check (((result = 'SUCCESS'::banking.attempt_result) AND (failure_reason IS NULL)) OR
+               ((result = 'FAILED'::banking.attempt_result) AND (failure_reason IS NOT NULL)) OR
+               ((type = 'PAYMENT_REQUEST'::banking.transaction_type) AND
+                (result = 'PENDING'::banking.attempt_result) AND (failure_reason IS NULL)))
 );
 
 create table if not exists payment_requests
@@ -163,28 +167,28 @@ create table if not exists payment_requests
     id                 bigint generated always as identity (start with 10000000000000000)
         constraint pk_pay_request
             primary key,
-    transaction_id     bigint                                                                  not null
+    transaction_id     bigint                                                                           not null
         constraint fk_pay_request_transaction
             references transactions,
     sender_account     bigint
         constraint fk_sender
             references accounts,
-    recipient_account  bigint                                                                  not null
+    recipient_account  bigint                                                                           not null
         constraint fk_recipient
             references accounts,
-    external_reference uuid                                                                    not null
+    external_reference uuid                                                                             not null
         constraint unique_external_reference
             unique,
-    payment_method     payment_method                                                          not null,
-    payment_code       varchar(255)                                                            not null
+    payment_method     banking.payment_method                                                           not null,
+    payment_code       varchar(255)                                                                     not null
         constraint unique_payment_code
             unique,
-    amount             numeric(15, 2)                                                          not null
+    amount             numeric(15, 2)                                                                   not null
         constraint valid_amount
             check (amount > (0)::numeric),
-    status             payment_request_status default 'PENDING'::payment_request_status        not null,
-    created_at         timestamp              default CURRENT_TIMESTAMP                        not null,
-    expires_at         timestamp              default (CURRENT_TIMESTAMP + '3 days'::interval) not null,
+    status             banking.payment_request_status default 'PENDING'::banking.payment_request_status not null,
+    created_at         timestamp                      default CURRENT_TIMESTAMP                         not null,
+    expires_at         timestamp                      default (CURRENT_TIMESTAMP + '3 days'::interval)  not null,
     completed_at       timestamp
 );
 
@@ -202,7 +206,7 @@ create table if not exists financial_ledger
             unique
         constraint fk_ledger_transaction
             references transactions,
-    type              transaction_type                    not null,
+    type              banking.transaction_type            not null,
     sender_account    bigint
         constraint fk_ledger_sender
             references accounts,
@@ -214,24 +218,25 @@ create table if not exists financial_ledger
             check (amount > (0)::numeric),
     date_time         timestamp default CURRENT_TIMESTAMP not null,
     constraint valid_ledger_parties
-        check (((type = 'DEPOSIT'::transaction_type) AND (sender_account IS NULL) AND
+        check (((type = 'DEPOSIT'::banking.transaction_type) AND (sender_account IS NULL) AND
                 (recipient_account IS NOT NULL)) OR
-               ((type = 'WITHDRAW'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'WITHDRAW'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NULL)) OR
-               ((type = 'TRANSFER'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'TRANSFER'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NOT NULL)) OR
-               ((type = 'PAYMENT_REQUEST'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'PAYMENT_REQUEST'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NOT NULL)) OR
-               ((type = 'API_FEE'::transaction_type) AND (sender_account IS NOT NULL) AND (recipient_account = 5000) AND
-                (amount = 0.50)) OR ((type = 'OVERNIGHT_PROFIT'::transaction_type) AND (sender_account = 6000) AND
-                                     (recipient_account = 5000)) OR
-               ((type = 'OVERNIGHT_INVESTMENT'::transaction_type) AND (sender_account IS NULL) AND
+               ((type = 'API_FEE'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
+                (recipient_account = 5000) AND (amount = 0.50)) OR
+               ((type = 'OVERNIGHT_PROFIT'::banking.transaction_type) AND (sender_account = 6000) AND
+                (recipient_account = 5000)) OR
+               ((type = 'OVERNIGHT_INVESTMENT'::banking.transaction_type) AND (sender_account IS NULL) AND
                 (recipient_account = 6000)) OR
-               ((type = 'REIMBURSEMENT'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'REIMBURSEMENT'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NOT NULL)) OR
-               ((type = 'OVERNIGHT_REDEMPTION'::transaction_type) AND (sender_account = 6000) AND
+               ((type = 'OVERNIGHT_REDEMPTION'::banking.transaction_type) AND (sender_account = 6000) AND
                 (recipient_account IS NULL)) OR
-               ((type = 'CARD_PAYMENT'::transaction_type) AND (sender_account IS NOT NULL) AND
+               ((type = 'CARD_PAYMENT'::banking.transaction_type) AND (sender_account IS NOT NULL) AND
                 (recipient_account IS NOT NULL)))
 );
 
