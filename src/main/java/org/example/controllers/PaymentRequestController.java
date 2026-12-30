@@ -42,12 +42,13 @@ public class PaymentRequestController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PostMapping("/{id}/confirm")
+    @PostMapping("/confirm")
     public ResponseEntity<PaymentRequestResponse> completePaymentRequest(
-            @PathVariable @Min(value = 10000000) Long id,
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody ConfirmPayRequest request) {
 
-        PaymentRequestResponse response = reqService.completePaymentRequest(id, request);
+        Long userId = Long.valueOf(jwt.getSubject());
+        PaymentRequestResponse response = reqService.completePaymentRequest(userId, request);
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
