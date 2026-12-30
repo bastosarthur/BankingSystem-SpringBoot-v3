@@ -20,7 +20,10 @@ import org.mindrot.jbcrypt.BCrypt;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -43,6 +46,9 @@ class AccountServiceTest {
     @Mock
     private CardNumberGenerator cardGenerator;
 
+    @Spy
+    private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
     @InjectMocks
     private AccountService accountService;
 
@@ -51,6 +57,7 @@ class AccountServiceTest {
     void createAccount() {
         // 1. Arrange
         String fakeCard = "4000123456789010";
+
 
         when(cardGenerator.generateUniqueCardNumber()).thenReturn(fakeCard);
 
@@ -71,7 +78,8 @@ class AccountServiceTest {
         ArgumentCaptor<AccountCredentials> credCaptor = ArgumentCaptor.forClass(AccountCredentials.class);
         verify(credentialsRep, times(1)).save(credCaptor.capture());
         AccountCredentials savedCreds = credCaptor.getValue();
-        assertNotEquals(AccountTestData.validPersonRequest().password(), savedCreds.getHashedPassword());
+        assertTrue(passwordEncoder.matches(
+                AccountTestData.validPersonRequest().password(), savedCreds.getHashedPassword()));
     }
 
     @Test
