@@ -37,11 +37,12 @@ public class TransactionQueryController {
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
-    @GetMapping("/{accountNumber}")
+    @GetMapping("/history")
     public ResponseEntity<List<TransactionResponse>> accountTxHistory(
-            @PathVariable @Min(value = 10000000) Long accountNumber) {
+            @AuthenticationPrincipal Jwt jwt) {
 
-        List<TransactionResponse> responseList = queryService.accountTxHistory(accountNumber);
+        Long userId = Long.valueOf(jwt.getSubject());
+        List<TransactionResponse> responseList = queryService.accountTxHistory(userId);
 
         return ResponseEntity.status(HttpStatus.OK).body(responseList);
     }
