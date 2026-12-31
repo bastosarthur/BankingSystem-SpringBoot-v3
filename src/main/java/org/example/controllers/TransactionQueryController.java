@@ -47,12 +47,13 @@ public class TransactionQueryController {
         return ResponseEntity.status(HttpStatus.OK).body(responseList);
     }
 
-    @GetMapping(value = "/{accountNumber}", params = "date")
+    @GetMapping(value = "/find", params = "date")
     public ResponseEntity<List<TransactionResponse>> accountTxByDate(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam LocalDate date) {
 
-        List<TransactionResponse> responseList = queryService.accountTxByDate(accountNumber, date);
+        Long userId = Long.valueOf(jwt.getSubject());
+        List<TransactionResponse> responseList = queryService.accountTxByDate(userId, date);
 
         return ResponseEntity.status(HttpStatus.OK).body(responseList);
     }
