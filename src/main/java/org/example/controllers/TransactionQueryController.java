@@ -1,7 +1,6 @@
 package org.example.controllers;
 
 
-import jakarta.validation.constraints.Min;
 import org.example.dto.responses.TransactionResponse;
 import org.example.enums.TransactionType;
 import org.example.services.TransactionQueryService;
@@ -58,12 +57,13 @@ public class TransactionQueryController {
         return ResponseEntity.status(HttpStatus.OK).body(responseList);
     }
 
-    @GetMapping(value = "/{accountNumber}", params = "type")
+    @GetMapping(value = "/find", params = "type")
     public ResponseEntity<List<TransactionResponse>> accountTxByType(
-            @PathVariable @Min(value = 10000000) Long accountNumber,
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam TransactionType type) {
 
-        List<TransactionResponse> responseList = queryService.accountTxByType(accountNumber, type);
+        Long userId = Long.valueOf(jwt.getSubject());
+        List<TransactionResponse> responseList = queryService.accountTxByType(userId, type);
 
         return ResponseEntity.status(HttpStatus.OK).body(responseList);
     }
